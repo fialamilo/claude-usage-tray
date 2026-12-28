@@ -63,7 +63,7 @@ Barevný prstenec. Výseč a barva odpovídají **vyššímu** z obou limitů hl
 
 | barva | význam |
 |---|---|
-| zelená | pod 50 % |
+| zelená | pod 50 % (nebo se limit právě obnovil) |
 | žlutá | 50–79 % |
 | červená | 80 % a víc |
 | šedá | data se nepodařilo načíst nebo jsou starší než 15 min |
@@ -88,7 +88,8 @@ Týden: 83 % do čt 12:31
 - za `Claude usage:` je jméno z profilu účtu na claude.ai (**Nastavení →
   Profil**) a v závorce úroveň jeho limitů. Změna jména se propíše, až si Claude
   Code profil znovu načte (případně pomůže odhlásit a znovu přihlásit),
-- za `do` je čas, kdy se limit vynuluje,
+- za `do` je čas, kdy se limit vynuluje; šedé `obnoveno` místo procent znamená, že
+  se to od posledních známých dat už stalo a nové hodnoty zatím nejsou,
 - červená závorka `(100 % ve 13:05)` varuje, že při dosavadním tempu limit
   **dojde ještě před vynulováním**, a kdy přibližně,
 - **dokud myší visíš nad ikonou**, hodnoty se samy obnovují **každých 10 s**; po
@@ -106,7 +107,7 @@ Pod hodnotami se může objevit poznámka:
 | `další pokus v 16:24` | do tohoto času trvá pauza po blokaci. **Obnovit** v menu zkusí claude.ai hned |
 | `cookie nedostupná` | cookie nejde přečíst nebo chybí údaje desktopové aplikace (není nainstalovaná / přihlášená?) |
 | `… → statusline` | cookie nejde a nejčerstvější hodnoty jsou z řádku stavu CLI `claude` |
-| `neaktuální (25 min)` | poslední známá data jsou takto stará. Když u limitu chybí čas `do …`, jeho období už mezitím skončilo a limit se obnovil |
+| `neaktuální (25 min)` | poslední známá data jsou takto stará |
 | `zatím žádná data` | ještě se nic nenačetlo |
 | `zdroj nelze přečíst` | záložní data aplikace Claude mají neznámý formát; obvykle stačí počkat na načtení z claude.ai |
 | `chyba v usage-tray.config.json` | v souboru [nastavení](#nastavení) je překlep, platí výchozí hodnoty |

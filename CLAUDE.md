@@ -18,7 +18,7 @@ npm run snapshot
   nesahá na skutečné účty, cookie ani běžící tray a neposílá nic na claude.ai.
   Jeden soubor: `node --test test/tray.test.js`.
 - `npm run snapshot`: vykreslí okno se skutečnými účty do `snapshot.png` a vypíše
-  jeho text. Nejrychlejší kontrola změny vzhledu; nedělá dotaz ani ikonu.
+  jeho text a stav ikony. Nejrychlejší kontrola změny vzhledu; nedělá dotaz ani ikonu.
 - Nasazení na tomto PC: `install.cmd` (opakovaně bezpečné, tray restartuje).
 
 ## Struktura
@@ -41,7 +41,8 @@ složce a zapisuje cache vedle sebe; proto se při změně musí znovu instalova
 Výběr zdroje (`Get-Usage`): cookie cache, když poslední dotaz prošel, jinak
 nejčerstvější z cookie cache, statusline cache a `plan-usage-history.json`. Procenta
 a čas resetu musí být ze stejného zdroje, jinak se smíchají dvě různá období.
-Další účty mají jen statusline.
+Další účty mají jen statusline. Skončené období (`FiveOver` / `SevenOver`) se ukáže
+jako „obnoveno" a do barvy ikony ani šířky sloupce se nepočítá.
 
 Obnova: najetí myší spustí poller a okno se ukáže až po něm; pak každých
 `hoverRefreshSec`, dokud je okno vidět; záložně každých `backgroundRefreshSec`.

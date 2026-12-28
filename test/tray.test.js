@@ -7,13 +7,17 @@ const { makeHome, copyTool, ps, write, now, usage } = require('./helpers');
 
 const TIME = '(?:[a-zúčá]{2} )?\\d\\d:\\d\\d';
 
-// Text okna po radcich (-Snapshot: vykresli okno do PNG a skonci).
+const ICON = { green: '#4caf50', red: '#e53935', grey: '#8c8c8c' };
+
+// Text okna po radcich (-Snapshot: vykresli okno do PNG a skonci); lines.icon = stav ikony.
 function snapshot(h) {
   const png = h.p('okno.png');
   const r = ps(h, path.join(h.dir, 'usage-tray.ps1'), '-Snapshot', png);
   assert.equal(r.status, 0, r.stderr);
   assert.ok(fs.statSync(png).size > 0);
-  return r.stdout.trim().split(/\r?\n/);
+  const lines = r.stdout.trim().split(/\r?\n/);
+  lines.icon = lines.pop().replace('ikona: ', '');
+  return lines;
 }
 const profile = (name, tier) => ({ oauthAccount: { fullName: name, ...(tier && { userRateLimitTier: tier }) } });
 const headers = (lines) => lines.filter((l) => l.startsWith('Claude usage: '));
@@ -24,7 +28,9 @@ test('data z claude.ai maji prednost pred cerstvejsi statusline', (t) => {
   write(path.join(h.dir, 'usage-cache.json'), usage(11, 22, { age: 60 }));
   write(path.join(h.dir, 'usage-statusline-cache.json'), usage(33, 44));
   write(path.join(h.dir, 'usage-cookie-status.json'), { ok: true });
-  const [head, five, seven, ...rest] = snapshot(h);
+  const lines = snapshot(h);
+  assert.equal(lines.icon, `22 % ${ICON.green}`);
+  const [head, five, seven, ...rest] = lines;
   assert.equal(head, 'Claude usage: Žofie Nováková (Max 5×)');
   assert.match(five, new RegExp(`^5 h:   11 % do ${TIME}$`));
   assert.match(seven, new RegExp(`^Týden: 22 % do ${TIME}$`));
@@ -56,11 +62,26 @@ test('kdyz cookie nejde, vyhraje cerstvejsi zdroj a casy resetu se nemichaji', (
   let lines = snapshot(h);
   assert.match(lines[2], /^Týden: 1 % do /);
   assert.deepEqual(lines.slice(3), ['cookie vypršela', 'neaktuální (30 min)']);
-  // opacne: cerstvejsi je statusline, ale jeji okno uz skoncilo => bez casu z druheho zdroje
+  // opacne: cerstvejsi je statusline, ale jeji obdobi uz skoncilo => zadny cas z druheho zdroje
   write(path.join(h.dir, 'usage-cache.json'), usage(3, 1, { age: 20 * 86400 }));
   lines = snapshot(h);
-  assert.equal(lines[2], 'Týden: 42 %');
+  assert.equal(lines[2], 'Týden: obnoveno');
   assert.equal(lines[3], 'cookie vypršela → statusline');
+  assert.equal(lines.icon, `0 % ${ICON.grey}`);
+});
+
+test('skoncene obdobi: "obnoveno" misto procent, bez vlivu na sirku sloupce a ikonu', (t) => {
+  const h = makeHome(t); copyTool(h);
+  // petihodinove okno skoncilo pred minutou, data jsou jeste cerstva
+  write(path.join(h.dir, 'usage-cookie-status.json'), { ok: true });
+  write(path.join(h.dir, 'usage-cache.json'), usage(100, 20, { age: 120, fiveIn: -60 }));
+  write(h.p('.claude1', '.claude.json'), profile('Druhý'));
+  write(h.p('.claude1', 'usage-statusline-cache.json'), usage(0, 100, { age: 9 * 86400, fiveIn: -8 * 86400, sevenIn: -7 * 86400 }));
+  const lines = snapshot(h);
+  assert.equal(lines[1], '5 h:   obnoveno');
+  assert.match(lines[2], /^Týden: 20 % do /);
+  assert.equal(lines.icon, `20 % ${ICON.green}`);
+  assert.deepEqual(lines.slice(3), ['---', 'Claude usage: Druhý', '5 h:   obnoveno', 'Týden: obnoveno', 'neaktuální (9 d)']);
 });
 
 test('dalsi ucty najde sam, seradi je a cizi slozky ignoruje', (t) => {

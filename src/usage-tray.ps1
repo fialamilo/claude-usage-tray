@@ -26,7 +26,7 @@
 #
 # Spuštění: powershell -ExecutionPolicy Bypass -WindowStyle Hidden -File usage-tray.ps1
 # Náhled:   powershell -ExecutionPolicy Bypass -File usage-tray.ps1 -Snapshot okno.png
-#           (vykreslí okno do PNG, vypíše jeho text a skončí; bez ikony a bez dotazu)
+#           (vykreslí okno do PNG, vypíše jeho text a stav ikony a skončí; bez ikony a bez dotazu)
 
 param([string]$Snapshot)
 
@@ -375,7 +375,7 @@ function Read-Cache {
 function Test-CookieOk { return [bool](Get-Field (Read-JsonFile $script:StatusPath) 'ok') }
 
 # Vybere zdroj (viz hlavička souboru).
-# Vrací @{ Five; Seven; FiveReset; SevenReset; UpdatedAt; Source } nebo $null.
+# Vrací @{ Five; Seven; FiveReset; SevenReset; FiveOver; SevenOver; UpdatedAt; Source } nebo $null.
 function Get-Usage {
     $cookie = Read-Cache $script:CachePath
     $sl = Read-Cache $script:StatusLineCachePath
@@ -398,8 +398,17 @@ function Get-Usage {
         Five = $primary.Five; Seven = $primary.Seven
         FiveReset = Get-FutureReset $resets 'FiveReset'
         SevenReset = Get-FutureReset $resets 'SevenReset'
+        FiveOver = Test-WindowOver $primary 'FiveReset'
+        SevenOver = Test-WindowOver $primary 'SevenReset'
         UpdatedAt = $primary.UpdatedAt; Source = $src
     }
+}
+
+# Skončilo období, ze kterého procenta jsou? Limit se od té doby obnovil, takže
+# procenta už neplatí a nová zatím neznáme.
+function Test-WindowOver {
+    param($U, [string]$Key)
+    return ($null -ne $U[$Key] -and [int64]$U[$Key] -le (Now-Unix))
 }
 
 # První dosud neprošlý čas resetu $Key z daných cache, jinak $null.
@@ -495,10 +504,18 @@ function New-Header {
 }
 function New-Rule { return @{ Segments = @(); Rule = $true } }   # dělicí linka mezi účty
 
-# Procenta účtu, která jsou k dispozici (0-2 hodnoty).
+# Jsou o účtu vůbec nějaká data?
+function Test-HasData {
+    param($U)
+    return ($null -ne $U -and ($null -ne $U.Five -or $null -ne $U.Seven))
+}
+
+# Platná procenta účtu (0-2 hodnoty), bez limitů, jejichž období už skončilo.
 function Get-Pcts {
     param($U)
-    if ($U) { foreach ($p in $U.Five, $U.Seven) { if ($null -ne $p) { [double]$p } } }
+    if (-not $U) { return }
+    if ($null -ne $U.Five -and -not $U.FiveOver) { [double]$U.Five }
+    if ($null -ne $U.Seven -and -not $U.SevenOver) { [double]$U.Seven }
 }
 
 # Text "neaktuální (…)", když jsou data starší než StaleAfter, jinak ''.
@@ -517,11 +534,13 @@ function Get-UsageLines {
     param($U, [int]$NumW, [int]$ResetW)
     $labelW = [Math]::Max($script:LabelFive.Length, $script:LabelSeven.Length)
     foreach ($w in @(
-            @{ Label = $script:LabelFive; Pct = $U.Five; Reset = $U.FiveReset; Len = 5 * 3600 },
-            @{ Label = $script:LabelSeven; Pct = $U.Seven; Reset = $U.SevenReset; Len = 7 * 86400 })) {
+            @{ Label = $script:LabelFive; Pct = $U.Five; Reset = $U.FiveReset; Over = $U.FiveOver; Len = 5 * 3600 },
+            @{ Label = $script:LabelSeven; Pct = $U.Seven; Reset = $U.SevenReset; Over = $U.SevenOver; Len = 7 * 86400 })) {
         if ($null -eq $w.Pct) { continue }
+        $label = New-Seg ($w.Label.PadRight($labelW) + ' ') $script:TipFg
+        if ($w.Over) { New-Line @($label, (New-Seg 'obnoveno' $script:TipDim)); continue }
         $segs = @(
-            (New-Seg ($w.Label.PadRight($labelW) + ' ') $script:TipFg),
+            $label,
             (New-Seg (([string][Math]::Round([double]$w.Pct)).PadLeft($NumW) + ' %') $script:NumColors[(Get-Level $w.Pct)])
         )
         $reset = Format-Reset $w.Reset
@@ -556,11 +575,13 @@ function Get-ResetWidth {
 }
 
 # Další účet ze statusline cache; časy resetu jen dosud neprošlé.
-# Vrací @{ Five; Seven; FiveReset; SevenReset; UpdatedAt } nebo $null.
+# Vrací @{ Five; Seven; FiveReset; SevenReset; FiveOver; SevenOver; UpdatedAt } nebo $null.
 function Get-UsageExtra {
     param($Acc)
     $c = Read-Cache $Acc.CachePath
     if ($null -eq $c) { return $null }
+    $c.FiveOver = Test-WindowOver $c 'FiveReset'
+    $c.SevenOver = Test-WindowOver $c 'SevenReset'
     foreach ($k in 'FiveReset', 'SevenReset') { $c[$k] = Get-FutureReset @(, $c) $k }
     return $c
 }
@@ -569,6 +590,7 @@ function Get-UsageExtra {
 function Get-TrayState {
     $u = Get-Usage
     $pcts = @(Get-Pcts $u)
+    $hasData = Test-HasData $u
     $extras = @(
         foreach ($a in @(Get-ExtraAccounts)) {
             $ue = Get-UsageExtra $a
@@ -589,11 +611,11 @@ function Get-TrayState {
     $notes = @()
     if ($script:ConfigError) { $notes += $script:ConfigError }
     $issue = Get-PollerIssue
-    if ($issue) { $notes += $(if ($pcts.Count -and $u.Source -eq 'statusline') { "$issue → statusline" } else { $issue }) }
+    if ($issue) { $notes += $(if ($hasData -and $u.Source -eq 'statusline') { "$issue → statusline" } else { $issue }) }
     $until = Get-PauseUntil
     if ($until) { $notes += 'další pokus v ' + (Format-Reset $until) }
 
-    if ($pcts.Count -eq 0) {
+    if (-not $hasData) {
         # "zdroj nelze přečíst" = data vůbec nešla načíst, ale zdrojový soubor je
         # (nejspíš změněný formát). Jinak prostě zatím nic není.
         $msg = if ($null -eq $u -and (Test-Path -LiteralPath $script:PlanHistoryPath)) { 'zdroj nelze přečíst' } else { 'zatím žádná data' }
@@ -601,8 +623,8 @@ function Get-TrayState {
         $peak = 0; $iconColor = $script:ColGrey
     }
     else {
-        # Nejvyšší z obou procent -> barva/výseč ikony; zastaralá data -> šedá.
-        $peak = [int][Math]::Round([Linq.Enumerable]::Max([double[]]$pcts))
+        # Nejvyšší z platných procent -> barva/výseč ikony; zastaralá data -> šedá.
+        $peak = if ($pcts.Count) { [int][Math]::Round([Linq.Enumerable]::Max([double[]]$pcts)) } else { 0 }
         $ageText = Get-AgeText $u
         $iconColor = if ($ageText) { $script:ColGrey } else { $script:IconColors[(Get-Level $peak)] }
         foreach ($l in @(Get-UsageLines $u $numW $resetW)) { $lines += $l }
@@ -616,7 +638,7 @@ function Get-TrayState {
         $info = Get-AccountInfo $e.Acc.Json $e.Acc.Cmd
         $name = if ($e.Acc.Name) { $e.Acc.Name } else { $info.Name }
         $lines += New-Header ($script:HeaderPrefix + $name) $info.Tier
-        if ($e.Pcts.Count -eq 0) { $lines += New-DimLine 'zatím žádná data' }
+        if (-not (Test-HasData $e.U)) { $lines += New-DimLine 'zatím žádná data' }
         else {
             foreach ($l in @(Get-UsageLines $e.U $numW $resetW)) { $lines += $l }
             $ageE = Get-AgeText $e.U
@@ -938,7 +960,8 @@ $script:Notify.ContextMenuStrip = $menu
 
 if ($Snapshot) {
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-    Update-PopupContent
+    $state = Get-TrayState
+    Update-PopupContent $state
     $sz = $script:Popup.ClientSize
     $bmp = New-Object System.Drawing.Bitmap $sz.Width, $sz.Height
     $script:Popup.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $sz.Width, $sz.Height))
@@ -947,6 +970,7 @@ if ($Snapshot) {
     foreach ($ln in $script:PopupLines) {
         if ($ln.Rule) { '---' } else { -join @(foreach ($s in $ln.Segments) { $s.Text }) }
     }
+    'ikona: {0} % #{1:x2}{2:x2}{3:x2}' -f $state.Percent, $state.Color.R, $state.Color.G, $state.Color.B
     exit 0
 }
 
