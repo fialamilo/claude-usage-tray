@@ -1,0 +1,4 @@
+# Konce řádků pevně podle typu, ať je nezmění core.autocrlf. BOM v .ps1 git zachová.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary

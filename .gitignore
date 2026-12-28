@@ -1,0 +1,12 @@
+# Data, která nástroj vytváří za běhu (při vývoji i v src/)
+usage-cache.json
+usage-statusline-cache.json
+usage-cookie-status.json
+usage-org.json
+*.tmp
+
+# Nastavení konkrétního PC
+usage-tray.config.json
+
+snapshot.png
+node_modules/

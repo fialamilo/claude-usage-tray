@@ -1,0 +1,11 @@
+{
+  "name": "claude-usage-tray",
+  "version": "1.0.0",
+  "description": "Tray ikona pro Windows s využitím limitů Claude (5 h a týden) pro jeden i více účtů",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --no-warnings --test",
+    "snapshot": "powershell -NoProfile -ExecutionPolicy Bypass -File src/usage-tray.ps1 -Snapshot snapshot.png"
+  }
+}

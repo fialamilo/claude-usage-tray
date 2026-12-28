@@ -1,0 +1,9 @@
+{
+  "hoverRefreshSec": 10,
+  "backgroundRefreshSec": 900,
+  "nodePath": "C:\\Program Files\\nodejs\\node.exe",
+  "accounts": [
+    { "dir": ".claude1" },
+    { "dir": ".claude2", "name": "Pracovní účet" }
+  ]
+}
