@@ -86,6 +86,15 @@ test('-AddAccount vytvori prikazy a zapne statusline, existujici prikaz necha', 
   for (const a of ['.claude1', '.claude2']) assert.match(readJson(h.p(a, 'settings.json')).statusLine.command, /statusline\.js/);
 });
 
+test('ucet mimo ~/.claude* uvedeny v nastaveni dostane statusline taky', (t) => {
+  const h = setup(t);
+  fs.mkdirSync(h.p('jinde', 'prace'), { recursive: true });
+  write(h.p('.claude', 'usage-tray.config.json'), { accounts: [{ dir: h.p('jinde', 'prace') }, { dir: '.claude-chybi' }] });
+  h.install();
+  assert.match(readJson(h.p('jinde', 'prace', 'settings.json')).statusLine.command, /prace/);
+  assert.ok(!h.has('.claude-chybi'));
+});
+
 test('neplatny nazev uctu skonci drive, nez se cokoli zmeni', (t) => {
   const h = setup(t);
   assert.notEqual(h.script('install.ps1', '-NoStart', '-AddAccount', '..\\zle').status, 0);
@@ -98,6 +107,7 @@ test('odinstalace uklidi nastroj a necha ucty i ostatni nastaveni', (t) => {
   write(h.p('.claude1', '.claude.json'), {});
   h.install();
   write(h.p('.claude', 'usage-cache.json'), {});
+  write(h.p('.claude', 'usage-cache.json.123.tmp'), '');
   const r = h.script('uninstall.ps1', '-KeepCookie');   // bez toho by smazala skutecnou cookie
   assert.equal(r.status, 0, r.out);
   assert.deepEqual(fs.readdirSync(h.startup), []);

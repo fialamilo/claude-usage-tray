@@ -38,13 +38,18 @@ Skripty hledají sebe a svá data vedle sebe (`$PSScriptRoot` / `__dirname`), ta
 fungují z `src/` i po instalaci. Statusline má každý účet jako vlastní kopii ve své
 složce a zapisuje cache vedle sebe; proto se při změně musí znovu instalovat.
 
-Výběr zdroje (`Get-Usage`): cookie cache, když poslední dotaz prošel → statusline
-cache, když je naše statusline zapnutá → nejčerstvější z obou a z
-`plan-usage-history.json`. Další účty mají jen statusline.
+Výběr zdroje (`Get-Usage`): cookie cache, když poslední dotaz prošel, jinak
+nejčerstvější z cookie cache, statusline cache a `plan-usage-history.json`. Procenta
+a čas resetu musí být ze stejného zdroje, jinak se smíchají dvě různá období.
+Další účty mají jen statusline.
 
 Obnova: najetí myší spustí poller a okno se ukáže až po něm; pak každých
 `hoverRefreshSec`, dokud je okno vidět; záložně každých `backgroundRefreshSec`.
-Refresh končí doběhnutím procesu polleru, žádný umělý timeout.
+Refresh končí doběhnutím procesu polleru, žádný umělý timeout; proto musí mít časový
+limit všechno, na co poller čeká (síť i PowerShell).
+
+Běžet může jen jedna ikona (mutex `claude-usage-tray`). Spuštění ze `src/` vedle
+nainstalované tedy hned skončí; na vzhled stačí `npm run snapshot`.
 
 ## Pravidla
 
@@ -71,7 +76,12 @@ Refresh končí doběhnutím procesu polleru, žádný umělý timeout.
   `Resolve-PlanHistory` v tray (stejné pořadí). Staré místo může zůstat prázdné.
 - `config.json` obsahuje i organizace dřívějších přihlášení. Správná se ověří při
   odběru (404 = nepatří k účtu) a uloží do `usage-org.json`.
-- `plan-usage-history.json` aplikace zamrzá, když uživatel ~10 min nic nedělá.
+- `plan-usage-history.json` aplikace zamrzá, když uživatel ~10 min nic nedělá, a
+  novější verze aplikace ho už nejspíš vůbec nezapisují (12/2026: 101 dní starý).
+- Skutečně vypršelá cookie vrací 403 s `error_code: account_session_invalid`; blokace
+  Cloudflare je taky 403, ale s hlavičkou `cf-mitigated: challenge`.
+- Windows odmítnou nahradit soubor, který má někdo otevřený, i když je otevřený
+  sdíleně. Proto `writeJsonAtomic` zkouší víckrát a uklízí po sobě.
 - Systémový tooltip má limit 63 znaků a proporcionální font, proto vlastní okno
   s Consolas. Okno se skrývá podle polohy kurzoru, ne podle času (jinak bliká).
 - V PowerShellu má čárka přednost před mínusem: `@($x - 1, $y)` je chyba, je nutné

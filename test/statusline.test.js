@@ -44,6 +44,13 @@ test('varuje, jen kdyz limit pri dosavadnim tempu dojde pred resetem', (t) => {
   assert.doesNotMatch(at(40), /100 %/);
 });
 
+test('kdyz cache nejde nahradit, vykresli se a docasny soubor po ni nezustane', (t) => {
+  const h = makeHome(t); copyTool(h);
+  fs.mkdirSync(path.join(h.dir, 'usage-statusline-cache.json'));   // slozku prejmenovani nenahradi
+  assert.match(render(h, { rate_limits: { five_hour: { used_percentage: 5, resets_at: now() + 600 } } }), /5 h: 5 %/);
+  assert.deepEqual(fs.readdirSync(h.dir).filter((f) => f.endsWith('.tmp')), []);
+});
+
 test('poskozeny vstup ji neshodi a posledni data nesmaze', (t) => {
   const h = makeHome(t); copyTool(h);
   const cache = path.join(h.dir, 'usage-statusline-cache.json');

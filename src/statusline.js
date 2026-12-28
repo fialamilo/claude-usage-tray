@@ -211,9 +211,20 @@ function writeCache(data) {
   }
   if (!out.five_hour && !out.seven_day) return;
 
-  // Atomicky, aby tray nikdy neprecetl rozepsany soubor.
-  // PID v nazvu kvuli soubezne bezicim sezenim.
-  const tmp = `${CACHE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(out));
-  fs.renameSync(tmp, CACHE);
+  writeJsonAtomic(CACHE, out);
+}
+
+// Atomicky zapis, aby tray nikdy neprecetl rozepsany soubor (PID v nazvu kvuli
+// soubeznym procesum). Windows nahrazeni odmitnou, kdyz ma cil zrovna nekdo
+// otevreny; proto par pokusu a pri neuspechu po sobe uklidit.
+function writeJsonAtomic(file, obj) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(obj));
+  for (let left = 5; ; left--) {
+    try { return fs.renameSync(tmp, file); }
+    catch (e) {
+      if (!left) { fs.rmSync(tmp, { force: true }); throw e; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);   // 20 ms
+    }
+  }
 }

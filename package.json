@@ -5,7 +5,7 @@
   "private": true,
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --no-warnings --test",
+    "test": "node --no-warnings --test \"test/*.test.js\"",
     "snapshot": "powershell -NoProfile -ExecutionPolicy Bypass -File src/usage-tray.ps1 -Snapshot snapshot.png"
   }
 }

@@ -1,11 +1,11 @@
 ﻿# usage-tray.ps1 - tray ikona s přehledem využití limitů Claude (5h + týden).
 #
-# Zdroje dat podle priority (tray sám cookie nikdy nevidí, jen čte soubory):
-#   1) usage-cache.json - plní usage-poller.js dotazem na claude.ai přes cookie
-#      z desktopové aplikace; použije se, když poslední dotaz prošel,
-#   2) usage-statusline-cache.json - plní statusline.js z CLI sezení; použije se,
-#      když cookie není k dispozici a statusline je zapnutá v settings.json,
-#   3) jinak to nejčerstvější, co je (i plan-usage-history.json od desktop app).
+# Zdroje dat (tray sám cookie nikdy nevidí, jen čte soubory):
+#   - usage-cache.json: plní usage-poller.js dotazem na claude.ai přes cookie
+#     z desktopové aplikace; použije se vždy, když poslední dotaz prošel,
+#   - když neprošel, to nejčerstvější z: poslední známá data z claude.ai,
+#     usage-statusline-cache.json (plní statusline.js z CLI sezení) a
+#     plan-usage-history.json (záloha desktopové aplikace).
 # Pod dělicími linkami okno ukazuje další účty (složky ~/.claude1, ~/.claude-prace...,
 # viz Get-ExtraAccounts) - jen z jejich statusline cache; ikona se řídí hlavním účtem.
 #
@@ -32,6 +32,13 @@ param([string]$Snapshot)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Jen jedna ikona: druhá by zdvojila dotazy na claude.ai a přivolala blokaci.
+if (-not $Snapshot) {
+    $first = $false
+    $script:Mutex = New-Object System.Threading.Mutex($true, 'claude-usage-tray', [ref]$first)
+    if (-not $first) { exit }
+}
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -107,11 +114,11 @@ if (Test-Path -LiteralPath $configPath) {
     catch { $script:ConfigError = 'chyba v usage-tray.config.json' }
 }
 
-# Celé číslo z nastavení; když chybí nebo je menší než $Min, výchozí hodnota.
-function Get-ConfigInt {
+# Počet sekund z nastavení; když chybí nebo je mimo $Min až den, výchozí hodnota.
+function Get-ConfigSec {
     param([string]$Name, [int]$Default, [int]$Min)
     $v = Get-Field $script:Config $Name
-    if (($v -is [int] -or $v -is [long]) -and $v -ge $Min) { return [int]$v }
+    if ($v -is [int] -and $v -ge $Min -and $v -le 86400) { return $v }
     return $Default
 }
 
@@ -133,29 +140,26 @@ function Resolve-PlanHistory {
 }
 
 # Skripty a jejich data leží vedle sebe (po instalaci ~/.claude, při vývoji src/);
-# statusline a nastavení hlavního účtu jsou vždy v ~/.claude.
+# statusline hlavního účtu zapisuje vždy do ~/.claude.
 $script:Dir = $PSScriptRoot
-$script:MainDir = Join-Path $env:USERPROFILE '.claude'
 $script:CachePath = Join-Path $script:Dir 'usage-cache.json'
-$script:StatusLineCachePath = Join-Path $script:MainDir 'usage-statusline-cache.json'
+$script:StatusLineCachePath = Join-Path $env:USERPROFILE '.claude\usage-statusline-cache.json'
 $script:StatusPath = Join-Path $script:Dir 'usage-cookie-status.json'
-$script:SettingsPath = Join-Path $script:MainDir 'settings.json'
 $script:PollScript = Join-Path $script:Dir 'usage-poller.js'
 $script:GrabCmd = Join-Path $script:Dir 'grab-cookie.cmd'
 $script:PlanHistoryPath = Resolve-PlanHistory
 
-# Node: z nastavení, jinak nvm-windows (drží aktuální verzi v pevné cestě), jinak PATH.
+# Node: nvm-windows drží aktuální verzi v pevné cestě, jinak PATH.
 $script:NodeExe = 'node.exe'
 foreach ($n in @(
-        (Get-Field $script:Config 'nodePath'),
         $(if ($env:NVM_SYMLINK) { Join-Path $env:NVM_SYMLINK 'node.exe' }),
         (Join-Path $env:SystemDrive 'nvm4w\nodejs\node.exe'))) {
     if ($n -and (Test-Path -LiteralPath $n)) { $script:NodeExe = $n; break }
 }
 
-$script:FallbackSec = Get-ConfigInt 'backgroundRefreshSec' 900 60   # záložní refresh (15 min), když se nehoveruje
+$script:FallbackSec = Get-ConfigSec 'backgroundRefreshSec' 900 60   # záložní refresh (15 min), když se nehoveruje
 $script:StaleAfter = [Math]::Max(900, $script:FallbackSec)          # s; starší data = neaktuální (šedá ikona)
-$script:HoverRefreshSec = Get-ConfigInt 'hoverRefreshSec' 10 5      # dokud visíš nad ikonou, obnova každých N s (od najetí)
+$script:HoverRefreshSec = Get-ConfigSec 'hoverRefreshSec' 10 5      # dokud visíš nad ikonou, obnova každých N s (od najetí)
 $script:BlockPauseSec = 900     # po blokaci od claude.ai (Cloudflare) se tak dlouho neptáme API
 
 $script:Days = @('ne', 'po', 'út', 'st', 'čt', 'pá', 'so')
@@ -370,20 +374,13 @@ function Read-Cache {
 # Poslední dotaz polleru prošel => cookie z desktopové aplikace je k dispozici.
 function Test-CookieOk { return [bool](Get-Field (Read-JsonFile $script:StatusPath) 'ok') }
 
-# Je v settings.json zapnutá naše statusline (statusline.js)?
-function Test-StatusLineOn {
-    $cmd = Get-Field (Get-Field (Read-JsonFile $script:SettingsPath) 'statusLine') 'command'
-    return ($null -ne $cmd -and [string]$cmd -match 'statusline\.js')
-}
-
-# Vybere zdroj podle priority (viz hlavička souboru).
+# Vybere zdroj (viz hlavička souboru).
 # Vrací @{ Five; Seven; FiveReset; SevenReset; UpdatedAt; Source } nebo $null.
 function Get-Usage {
     $cookie = Read-Cache $script:CachePath
     $sl = Read-Cache $script:StatusLineCachePath
     $primary = $null; $src = ''
     if ($null -ne $cookie -and (Test-CookieOk)) { $primary = $cookie; $src = 'cookie' }
-    elseif ($null -ne $sl -and (Test-StatusLineOn)) { $primary = $sl; $src = 'statusline' }
     else {
         foreach ($c in @(@{ D = $cookie; S = 'cookie' }, @{ D = $sl; S = 'statusline' }, @{ D = (Read-PlanHistory); S = 'plan' })) {
             if ($null -ne $c.D -and ($null -eq $primary -or $c.D.UpdatedAt -gt $primary.UpdatedAt)) {
@@ -393,19 +390,26 @@ function Get-Usage {
         if ($null -eq $primary) { return $null }
     }
 
-    # Časy resetu z vybraného zdroje, chybí-li, z druhé cache (jen dosud neprošlé).
-    $now = Now-Unix
-    $fiveReset = $null; $sevenReset = $null
-    foreach ($c in @($primary, $cookie, $sl)) {
-        if ($null -eq $c) { continue }
-        if ($null -eq $fiveReset -and $null -ne $c.FiveReset -and [int64]$c.FiveReset -gt $now) { $fiveReset = [int64]$c.FiveReset }
-        if ($null -eq $sevenReset -and $null -ne $c.SevenReset -and [int64]$c.SevenReset -gt $now) { $sevenReset = [int64]$c.SevenReset }
-    }
+    # Časy resetu jen ze stejného zdroje jako procenta: jiný zdroj už může mluvit o
+    # dalším okně a z dvojice by vyšel nesmysl. Jen záloha aplikace časy vůbec nemá,
+    # tam se doplní z cache.
+    $resets = if ($src -eq 'plan') { @($cookie, $sl) } else { @(, $primary) }
     return @{
         Five = $primary.Five; Seven = $primary.Seven
-        FiveReset = $fiveReset; SevenReset = $sevenReset
+        FiveReset = Get-FutureReset $resets 'FiveReset'
+        SevenReset = Get-FutureReset $resets 'SevenReset'
         UpdatedAt = $primary.UpdatedAt; Source = $src
     }
+}
+
+# První dosud neprošlý čas resetu $Key z daných cache, jinak $null.
+function Get-FutureReset {
+    param([array]$Usages, [string]$Key)
+    $now = Now-Unix
+    foreach ($u in $Usages) {
+        if ($null -ne $u -and $null -ne $u[$Key] -and [int64]$u[$Key] -gt $now) { return [int64]$u[$Key] }
+    }
+    return $null
 }
 
 # --- obsah tooltipu --------------------------------------------------------
@@ -557,10 +561,7 @@ function Get-UsageExtra {
     param($Acc)
     $c = Read-Cache $Acc.CachePath
     if ($null -eq $c) { return $null }
-    $now = Now-Unix
-    foreach ($k in 'FiveReset', 'SevenReset') {
-        if ($null -ne $c[$k] -and [int64]$c[$k] -le $now) { $c[$k] = $null }
-    }
+    foreach ($k in 'FiveReset', 'SevenReset') { $c[$k] = Get-FutureReset @(, $c) $k }
     return $c
 }
 

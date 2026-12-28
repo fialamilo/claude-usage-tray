@@ -45,11 +45,13 @@ const CRED_PS = path.join(__dirname, 'usage-cred.ps1');
 const CRED_TARGET = 'claude-usage-tray/claude.ai-cookie';
 const COOKIE_NAME = 'sessionKey';
 
+// Casovy limit je dulezity: zaseknuty PowerShell by jinak zablokoval poller a s nim
+// natrvalo i obnovu v tray.
 function ps(args, input) {
   return execFileSync(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', ...args],
-    { input, maxBuffer: 1 << 20, encoding: 'buffer' }
+    { input, timeout: 15000, maxBuffer: 1 << 20, encoding: 'buffer' }
   );
 }
 

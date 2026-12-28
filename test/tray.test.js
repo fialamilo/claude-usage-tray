@@ -35,7 +35,6 @@ test('blokace claude.ai: data ze statusline a cas dalsiho pokusu', (t) => {
   const h = makeHome(t); copyTool(h);
   write(path.join(h.dir, 'usage-cache.json'), usage(11, 22, { age: 60 }));
   write(path.join(h.dir, 'usage-statusline-cache.json'), usage(33, 44));
-  write(path.join(h.dir, 'settings.json'), { statusLine: { type: 'command', command: `node "${path.join(h.dir, 'statusline.js')}"` } });
   const status = (at) => write(path.join(h.dir, 'usage-cookie-status.json'), { ok: false, reason: 'blocked', at });
   status(now() - 60);
   let lines = snapshot(h);
@@ -45,6 +44,23 @@ test('blokace claude.ai: data ze statusline a cas dalsiho pokusu', (t) => {
   status(now() - 1000);
   lines = snapshot(h);
   assert.equal(lines.length, 4, 'po pauze uz radek s dalsim pokusem neni');
+});
+
+test('kdyz cookie nejde, vyhraje cerstvejsi zdroj a casy resetu se nemichaji', (t) => {
+  const h = makeHome(t); copyTool(h);
+  // claude.ai pred pul hodinou uz v novem tydnu, statusline 9 dni stara z toho minuleho
+  write(path.join(h.dir, 'usage-cookie-status.json'), { ok: false, reason: 'auth', at: now() });
+  write(path.join(h.dir, 'usage-cache.json'), usage(3, 1, { age: 1800 }));
+  const old = usage(90, 42, { age: 9 * 86400, fiveIn: -8 * 86400, sevenIn: -4 * 86400 });
+  write(path.join(h.dir, 'usage-statusline-cache.json'), old);
+  let lines = snapshot(h);
+  assert.match(lines[2], /^Týden: 1 % do /);
+  assert.deepEqual(lines.slice(3), ['cookie vypršela', 'neaktuální (30 min)']);
+  // opacne: cerstvejsi je statusline, ale jeji okno uz skoncilo => bez casu z druheho zdroje
+  write(path.join(h.dir, 'usage-cache.json'), usage(3, 1, { age: 20 * 86400 }));
+  lines = snapshot(h);
+  assert.equal(lines[2], 'Týden: 42 %');
+  assert.equal(lines[3], 'cookie vypršela → statusline');
 });
 
 test('dalsi ucty najde sam, seradi je a cizi slozky ignoruje', (t) => {

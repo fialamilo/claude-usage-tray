@@ -19,13 +19,26 @@ function Find-Node {
     return $null
 }
 
-# Složky účtů: hlavní ~/.claude a další ~/.claude<něco>, kde už Claude Code běžel.
+# Složky účtů: hlavní ~/.claude, další ~/.claude<něco>, kde už Claude Code běžel, a
+# ty z "accounts" v nastavení (můžou ležet i jinde).
 function Get-AccountDirs {
     param([string]$MainDir)
-    $MainDir
-    Get-ChildItem -LiteralPath (Split-Path $MainDir) -Directory -Filter '.claude*' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -ne '.claude' -and (Test-Path -LiteralPath (Join-Path $_.FullName '.claude.json')) } |
-        ForEach-Object { $_.FullName }
+    $homeDir = Split-Path $MainDir
+    $dirs = @($MainDir)
+    $dirs += @(Get-ChildItem -LiteralPath $homeDir -Directory -Filter '.claude*' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -ne '.claude' -and (Test-Path -LiteralPath (Join-Path $_.FullName '.claude.json')) } |
+            ForEach-Object { $_.FullName })
+    $config = Join-Path $MainDir 'usage-tray.config.json'
+    if (Test-Path -LiteralPath $config) {
+        try {
+            foreach ($a in ([System.IO.File]::ReadAllText($config) | ConvertFrom-Json).accounts) {
+                $d = if ([System.IO.Path]::IsPathRooted($a.dir)) { $a.dir } else { Join-Path $homeDir $a.dir }
+                if ((Test-Path -LiteralPath $d) -and $dirs -notcontains $d) { $dirs += $d }
+            }
+        }
+        catch { }   # bez "accounts" nebo chybné nastavení (na to upozorní okno)
+    }
+    return $dirs
 }
 
 function Test-OurStatusLine {
@@ -38,7 +51,10 @@ function Stop-Tray {
     param([string]$TrayPath)
     Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
         Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($TrayPath, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        ForEach-Object {
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            Wait-Process -Id $_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue   # nový tray by jinak viděl starý a skončil
+        }
 }
 
 # Zástupce v "Po spuštění", který spouští náš tray (ať se jmenuje jakkoli), nebo $null.

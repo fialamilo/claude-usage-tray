@@ -22,7 +22,7 @@ Stop-Tray $tray
 $lnk = Find-TrayShortcut $StartupDir $tray
 if ($lnk) { Remove-Item -LiteralPath $lnk; Write-Host "Smazáno: $lnk" }
 
-foreach ($d in Get-AccountDirs $dir) {
+foreach ($d in @(Get-AccountDirs $dir)) {
     $sl = Join-Path $d 'statusline.js'
     if (-not (Test-OurStatusLine $sl)) { continue }
     if ($node) { & $node (Join-Path $PSScriptRoot 'scripts\statusline-setting.js') remove $d | Out-Null }
@@ -35,6 +35,8 @@ $data = 'usage-cache.json', 'usage-cookie-status.json', 'usage-org.json', 'usage
 foreach ($f in $CoreFiles + $CookieFiles + $data + $ReadmeName) {
     Remove-Item -LiteralPath (Join-Path $dir $f) -ErrorAction SilentlyContinue
 }
+
+Remove-Item -Path (Join-Path $dir 'usage-*.json.*.tmp') -ErrorAction SilentlyContinue
 
 if (-not $KeepCookie) {
     cmdkey.exe "/delete:$CredTarget" | Out-Null

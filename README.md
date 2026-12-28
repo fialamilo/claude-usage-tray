@@ -38,6 +38,10 @@ z terminálu). Instalátor:
 Ikona se objeví nejspíš mezi skrytými ikonami (šipka „rozbalit"). Můžeš ji myší
 přetáhnout přímo na lištu.
 
+Nechceš-li některou část, spusť instalátor s parametrem: `-CliOnly` (bez dotazů na
+claude.ai a bez cookie), `-NoStatusLine` (bez řádku stavu), `-NoAutostart` (bez
+spouštění po přihlášení).
+
 ### 2) Načti cookie (jen s desktopovou aplikací, jednorázově)
 Ikona potřebuje přihlášení z desktopové aplikace. To jde přečíst jen, když je
 aplikace **zavřená**.
@@ -101,8 +105,8 @@ Pod hodnotami se může objevit poznámka:
 | `claude.ai blokuje dotazy` | claude.ai dočasně odmítá automatické dotazy (ochrana proti robotům, typicky po častém obnovování); cookie je v pořádku. Nástroj se pak 15 minut neptá |
 | `další pokus v 16:24` | do tohoto času trvá pauza po blokaci. **Obnovit** v menu zkusí claude.ai hned |
 | `cookie nedostupná` | cookie nejde přečíst nebo chybí údaje desktopové aplikace (není nainstalovaná / přihlášená?) |
-| `… → statusline` | cookie nejde, hodnoty jsou zatím z řádku stavu CLI `claude` |
-| `neaktuální (25 min)` | poslední známá data jsou takto stará |
+| `… → statusline` | cookie nejde a nejčerstvější hodnoty jsou z řádku stavu CLI `claude` |
+| `neaktuální (25 min)` | poslední známá data jsou takto stará. Když u limitu chybí čas `do …`, jeho období už mezitím skončilo a limit se obnovil |
 | `zatím žádná data` | ještě se nic nenačetlo |
 | `zdroj nelze přečíst` | záložní data aplikace Claude mají neznámý formát; obvykle stačí počkat na načtení z claude.ai |
 | `chyba v usage-tray.config.json` | v souboru [nastavení](#nastavení) je překlep, platí výchozí hodnoty |
@@ -112,7 +116,8 @@ Pod hodnotami se může objevit poznámka:
 - **Obnovit**: hned načte data (i během pauzy po blokaci).
 - **Znovu načíst cookie…**: spustí načtení cookie (jen s desktopovou aplikací).
 - **Otevřít zdroj dat**: otevře záložní data aplikace Claude v Poznámkovém bloku.
-- **Ukončit**: zavře ikonu (po příštím přihlášení se zase spustí).
+- **Ukončit**: zavře ikonu. Po příštím přihlášení se zase spustí; hned ji spustíš
+  přes `Win+R` → `shell:startup` → dvojklik na **Claude usage**.
 
 ### Řádek stavu v Claude Code
 Dole v CLI `claude` přibude řádek s modelem, složkou, git větví, jménem účtu,
@@ -125,11 +130,10 @@ Opus · muj-projekt · main │ Jana Nováková · Ctx: 14 % · 5 h: 9 % do 17:4
 Limity v něm poskytují novější verze Claude Code s předplatným Pro/Max/Team.
 
 ### Odkud se data berou
-1. **Z claude.ai přes přihlášení desktopové aplikace** (cookie). Hlavní zdroj.
-2. Když ten nejde, z **řádku stavu CLI `claude`**. Obnovuje se, jen když `claude` běží.
-3. Když nejde ani to, ukáže se to nejčerstvější, co je k dispozici (s poznámkou o stáří).
-
-Přepínání je automatické.
+Hlavní zdroj je **claude.ai přes přihlášení desktopové aplikace** (cookie). Když ten
+nejde, okno samo přepne na **nejčerstvější hodnoty, které zná**: z řádku stavu CLI
+`claude` (obnovuje se, jen když `claude` běží), nebo poslední načtené z claude.ai. Pod
+nimi napíše důvod a stáří. U dalších účtů je jediným zdrojem jejich řádek stavu.
 
 ---
 
@@ -138,7 +142,7 @@ Přepínání je automatické.
 Claude Code můžeš mít přihlášený pod víc účty najednou, každý má svůj příkaz a
 vlastní složku s přihlášením, nastavením i historií. Účet přidáš instalátorem:
 
-```bash
+```powershell
 .\install.cmd -AddAccount claude1
 ```
 
@@ -160,14 +164,14 @@ známý stav s poznámkou `neaktuální (…)`.
 
 Nic nastavovat nemusíš. Když chceš něco změnit, zkopíruj v `%USERPROFILE%\.claude\`
 soubor `usage-tray.config.example.json` jako **`usage-tray.config.json`**, nech
-v něm jen to, co měníš, a ikonu ukonči a spusť znovu. Aktualizace ho nepřepíše.
+v něm jen to, co měníš, a ikonu [ukonči a spusť znovu](#menu-pravý-klik-na-ikonu).
+Aktualizace ho nepřepíše.
 
 | klíč | význam | výchozí |
 |---|---|---|
-| `hoverRefreshSec` | jak často se obnovuje, když visíš nad ikonou (nejméně 5). Čím kratší, tím spíš claude.ai dotazy zablokuje | `10` |
-| `backgroundRefreshSec` | jak často se obnovuje na pozadí (nejméně 60) | `900` |
-| `accounts` | přesný seznam dalších účtů a jejich pořadí. `dir` je složka účtu, `name` nepovinný vlastní nadpis. `[]` další účty skryje | najdou se samy |
-| `nodePath` | cesta k `node.exe`, když se nenajde sám | najde se sám |
+| `hoverRefreshSec` | po kolika sekundách se obnovuje, když visíš nad ikonou (nejméně 5). Čím kratší, tím spíš claude.ai dotazy zablokuje | `10` |
+| `backgroundRefreshSec` | po kolika sekundách se obnovuje na pozadí (nejméně 60) | `900` |
+| `accounts` | přesný seznam dalších účtů a jejich pořadí. `dir` je složka účtu, `name` nepovinný vlastní nadpis. `[]` další účty skryje. Pro účet ve složce mimo `%USERPROFILE%\.claude…` pak spusť znovu `install.cmd` | najdou se samy |
 
 ---
 
@@ -193,6 +197,7 @@ Claude → **Znovu načíst cookie…** → spustit Claude.
 | ikona je pořád šedá | ověř, že v terminálu funguje `node`; pak menu → **Obnovit** a podívej se na poznámku v okně |
 | po najetí na ikonu se nic neukáže | najeď na ikonu pomalu; pomůže přetáhnout ji ze skrytých ikon přímo na lištu |
 | v okně je rozsypaná diakritika, ikona se po přihlášení neobjeví | spusť znovu `install.cmd` |
+| po přepnutí světlého a tmavého režimu Windows má okno staré barvy | ikonu ukonči a spusť znovu |
 | nový účet se v okně neukazuje | objeví se až po prvním spuštění a přihlášení; když máš v nastavení `accounts`, doplň ho tam |
 
 ---
@@ -211,8 +216,11 @@ Claude → **Znovu načíst cookie…** → spustit Claude.
 ## Aktualizace a odinstalace
 
 **Aktualizace:** stáhni novou verzi (`git pull`) a spusť znovu `install.cmd`. Data,
-nastavení i cookie zůstanou; ručně upravené soubory nástroje se před
-přepsáním uloží do `%USERPROFILE%\.claude\usage-tray-backup`.
+nastavení i cookie zůstanou. Parametry jako `-CliOnly` si instalátor nepamatuje,
+zadej je znovu. Předchozí verzi nahrazených souborů najdeš v
+`%USERPROFILE%\.claude\usage-tray-backup` (drží se jen poslední).
 
 **Odinstalace:** `uninstall.cmd`. Smaže nástroj, spouštění po přihlášení, řádek
-stavu i uloženou cookie. Další účty, jejich příkazy a přihlášení nechá být.
+stavu i uloženou cookie (`-KeepCookie` ji nechá). Další účty, jejich příkazy a
+přihlášení zůstanou, stejně tak složka `usage-tray-backup` a zálohy
+`settings.json.bak-usage-tray`.
