@@ -26,8 +26,6 @@ const C = {
 };
 
 const DAYS = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
-// Hodiny, pred kterymi se rika "ve" (ve dve, ve dvanact, ve dvacet...), jinak "v".
-const VE_HOURS = [2, 3, 4, 12, 13, 14, 20, 21, 22, 23];
 
 // Okna limitu: klic v rate_limits, popisek a delka okna v sekundach.
 const WINDOWS = [
@@ -129,13 +127,11 @@ function exhaustAt(pct, resetsAt, len, now) {
   return withPrep(full);
 }
 
-// Cas s predlozkou: "ve 12:51", "v 09:30", "v pá 14:00", "ve st 08:00".
+// Cas s predlozkou: "ve 12:51" (ve dve, ve dvanact, ve dvacet...), "v 09:30",
+// "v pá 14:00", "ve st 08:00".
 function withPrep(ts) {
   const text = shortReset(ts);
-  if (!text) return '';
-  const d = new Date(ts * 1000);
-  const ve = text.includes(' ') ? [3, 4].includes(d.getDay()) : VE_HOURS.includes(d.getHours());
-  return (ve ? 've ' : 'v ') + text;
+  return (/^(0[2-4]|1[2-4]|2|st|čt)/.test(text) ? 've ' : 'v ') + text;
 }
 
 // Jmeno uctu, pod kterym statusline bezi, stejne jako v hlavicce tray ikony:
@@ -144,8 +140,7 @@ function withPrep(ts) {
 // profil `claude` s ~/.claude.json. Soubor je velky, proto se jmeno jen vytahne
 // regexem. Kdyz chybi, vrati nazev profilu podle slozky skriptu (claude, claude1...).
 function accountName() {
-  const cfg = process.env.CLAUDE_CONFIG_DIR;
-  const file = cfg ? path.join(cfg, '.claude.json') : path.join(os.homedir(), '.claude.json');
+  const file = path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json');
   try {
     const text = fs.readFileSync(file, 'utf8');
     for (const key of ['fullName', 'displayName']) {
@@ -203,19 +198,12 @@ function readGitHead(dir) {
 // --- cache pro tray --------------------------------------------------------
 
 function writeCache(data) {
-  const rl = data.rate_limits;
-  if (!rl) return; // nic k ulozeni – necháme posledni znamy stav byt
-
   const out = { updated_at: Math.floor(Date.now() / 1000) };
-  for (const key of ['five_hour', 'seven_day']) {
-    const w = rl[key];
-    if (w && typeof w.used_percentage === 'number') {
-      out[key] = { used_percentage: w.used_percentage, resets_at: w.resets_at };
-    }
+  for (const [key] of WINDOWS) {
+    const w = data.rate_limits?.[key];
+    if (typeof w?.used_percentage === 'number') out[key] = { used_percentage: w.used_percentage, resets_at: w.resets_at };
   }
-  if (!out.five_hour && !out.seven_day) return;
-
-  writeJsonAtomic(CACHE, out);
+  if (out.five_hour || out.seven_day) writeJsonAtomic(CACHE, out);   // jinak nechat posledni znamy stav
 }
 
 // Atomicky zapis, aby tray nikdy neprecetl rozepsany soubor (PID v nazvu kvuli

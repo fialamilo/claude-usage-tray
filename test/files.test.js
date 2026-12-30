@@ -16,8 +16,8 @@ test('.ps1 s diakritikou maji BOM (PowerShell 5.1 by ji jinak rozsypal)', () => 
   }
 });
 
-test('.ps1 projdou parserem Windows PowerShellu', () => {
+test('.ps1 projdou parserem Windows PowerShellu', async () => {
   const list = files('.ps1').map((f) => `'${f}'`).join(',');
   const cmd = `foreach($f in ${list}){$e=$null;$t=$null;[void][Management.Automation.Language.Parser]::ParseFile($f,[ref]$t,[ref]$e);$e|%{"$f $($_.Extent.StartLineNumber): $($_.Message)"}}`;
-  assert.equal(run('powershell.exe', ['-NoProfile', '-Command', cmd]).stdout.trim(), '');
+  assert.equal((await run('powershell.exe', ['-NoProfile', '-Command', cmd])).stdout.trim(), '');
 });

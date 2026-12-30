@@ -105,11 +105,10 @@ Pod hodnotami se může objevit poznámka:
 | `API nedostupné` | claude.ai zrovna neodpovídá (síť, výpadek), zkus to později |
 | `claude.ai blokuje dotazy` | claude.ai dočasně odmítá automatické dotazy (ochrana proti robotům, typicky po častém obnovování); cookie je v pořádku. Nástroj se pak 15 minut neptá |
 | `další pokus v 16:24` | do tohoto času trvá pauza po blokaci. **Obnovit** v menu zkusí claude.ai hned |
-| `cookie nedostupná` | cookie nejde přečíst nebo chybí údaje desktopové aplikace (není nainstalovaná / přihlášená?) |
+| `cookie nedostupná` | chybí údaje desktopové aplikace (není nainstalovaná / přihlášená?) |
 | `… → statusline` | cookie nejde a nejčerstvější hodnoty jsou z řádku stavu CLI `claude` |
 | `neaktuální (25 min)` | poslední známá data jsou takto stará |
 | `zatím žádná data` | ještě se nic nenačetlo |
-| `zdroj nelze přečíst` | záložní data aplikace Claude mají neznámý formát; obvykle stačí počkat na načtení z claude.ai |
 | `chyba v usage-tray.config.json` | v souboru [nastavení](#nastavení) je překlep, platí výchozí hodnoty |
 
 ### Menu (pravý klik na ikonu)
@@ -121,8 +120,8 @@ Pod hodnotami se může objevit poznámka:
   přes `Win+R` → `shell:startup` → dvojklik na **Claude usage**.
 
 ### Řádek stavu v Claude Code
-Dole v CLI `claude` přibude řádek s modelem a za lomítkem jeho úsilím (effort), složkou,
-git větví, jménem účtu, zaplněním kontextu a oběma limity, například:
+Dole v CLI `claude` přibude řádek s modelem a za lomítkem jeho úsilím (effort),
+složkou, git větví, jménem účtu, zaplněním kontextu a oběma limity, například:
 
 ```
 Opus / xhigh · muj-projekt · main │ Jana Nováková · Ctx: 14 % · 5 h: 9 % do 17:40 · Týden: 1 % do čt 12:00

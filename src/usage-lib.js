@@ -45,25 +45,24 @@ const CRED_PS = path.join(__dirname, 'usage-cred.ps1');
 const CRED_TARGET = 'claude-usage-tray/claude.ai-cookie';
 const COOKIE_NAME = 'sessionKey';
 
-// Casovy limit je dulezity: zaseknuty PowerShell by jinak zablokoval poller a s nim
-// natrvalo i obnovu v tray.
+// PowerShell se vstupem na stdin, vraci jeho vystup. Jen pro odber cookie; casovy limit,
+// aby nezustal viset.
 function ps(args, input) {
   return execFileSync(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', ...args],
-    { input, timeout: 15000, maxBuffer: 1 << 20, encoding: 'buffer' }
+    { input, timeout: 15000, encoding: 'utf8' }
   );
 }
 
-// DPAPI unprotect: chraneny blob jde na stdin, plaintext se vrati jako base64.
+// DPAPI unprotect: chraneny blob i plaintext jdou rourou jako base64.
 function dpapiUnprotect(buf) {
   const script =
     '$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());' +
     'Add-Type -AssemblyName System.Security;' +
     '$p=[System.Security.Cryptography.ProtectedData]::Unprotect($b,$null,0);' +
     '[Console]::Out.Write([Convert]::ToBase64String($p));';
-  const out = ps(['-Command', script], Buffer.from(buf.toString('base64')));
-  return Buffer.from(out.toString('utf8').trim(), 'base64');
+  return Buffer.from(ps(['-Command', script], buf.toString('base64')), 'base64');
 }
 
 // Klic se desifruje jednou za beh procesu (kazde DPAPI = start PowerShellu).
@@ -122,11 +121,7 @@ function readCookieFromDb(name = COOKIE_NAME) {
 function decryptCookieValue(blob, key) {
   const tag = blob.subarray(0, 3).toString('latin1');
   let plain = (tag === 'v10' || tag === 'v11') ? decryptV10(blob, key) : dpapiUnprotect(blob);
-  if (plain.length > 32) {
-    let printable = true;
-    for (let i = 0; i < 32; i++) { const b = plain[i]; if (b < 0x20 || b > 0x7e) { printable = false; break; } }
-    if (!printable) plain = plain.subarray(32);
-  }
+  if (plain.length > 32 && plain.subarray(0, 32).some((b) => b < 0x20 || b > 0x7e)) plain = plain.subarray(32);
   return plain.toString('utf8').replace(/[\r\n\0]+$/, '').trim();
 }
 
@@ -149,22 +144,9 @@ function readAllCookies() {
   });
 }
 
-const CRED_ARGS = ['-File', CRED_PS, '-Target', CRED_TARGET, '-Mode'];
-
+// Ulozi cookie do Credential Manageru (cte ji odtamtud tray a predava polleru).
 function credWrite(value) {
-  ps([...CRED_ARGS, 'write'], Buffer.from(Buffer.from(value, 'utf8').toString('base64')));
-}
-
-// Vraci hodnotu cookie, nebo null kdyz v Cred Manageru neni.
-function credRead() {
-  try {
-    const b64 = ps([...CRED_ARGS, 'read']).toString('utf8').trim();
-    if (!b64) return null;
-    return Buffer.from(b64, 'base64').toString('utf8');
-  } catch (e) {
-    if (e.status === 2) return null; // ERROR_NOT_FOUND
-    throw e;
-  }
+  ps(['-File', CRED_PS, '-Target', CRED_TARGET], Buffer.from(value, 'utf8').toString('base64'));
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -173,15 +155,11 @@ const ORG_FILE = path.join(__dirname, 'usage-org.json');
 // Vsechny organizace zminene v config.json aplikace (klice dxt:allowlist*:<uuid>),
 // bez duplicit. Muze jich byt vic - aplikace si pamatuje i drivejsi prihlaseni.
 function findOrgs() {
-  const out = [];
   try {
-    const cfg = JSON.parse(fs.readFileSync(CONFIG, 'utf8'));
-    for (const k of Object.keys(cfg)) {
-      const m = k.match(/dxt:allowlist\w+:([0-9a-f-]{36})/i);
-      if (m && !out.includes(m[1].toLowerCase())) out.push(m[1].toLowerCase());
-    }
-  } catch { /* ignore */ }
-  return out;
+    const keys = Object.keys(JSON.parse(fs.readFileSync(CONFIG, 'utf8')));
+    const orgs = keys.map((k) => k.match(/dxt:allowlist\w+:([0-9a-f-]{36})/i)?.[1].toLowerCase());
+    return [...new Set(orgs.filter(Boolean))];
+  } catch { return []; }
 }
 
 // Organizace overena pri odberu cookie (usage-org.json), nebo null.
@@ -201,25 +179,27 @@ function findOrg() {
   return readSavedOrg() || findOrgs()[0] || null;
 }
 
+// ISO cas nebo unix cas (v s i ms) -> unix sekundy, jinak null.
 function toUnixSeconds(v) {
-  if (v == null) return null;
-  if (typeof v === 'number') return v > 1e12 ? Math.floor(v / 1000) : Math.floor(v);
-  const t = Date.parse(v);
-  return Number.isNaN(t) ? null : Math.floor(t / 1000);
+  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(v);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
-// Dotaz na usage endpoint pomoci cookie. Vraci {status, data?} - data uz je
-// normalizovano do tvaru pro usage-cache.json. Cookie se nikam neloguje.
-// cookieHeader je uz hotova hodnota hlavicky Cookie ("n=v" nebo "n=v; n2=v2").
+// Jeden limit z odpovedi endpointu ve tvaru pro usage-cache.json.
+function toLimit(w) {
+  if (w?.utilization == null) return undefined;
+  return { used_percentage: w.utilization, resets_at: toUnixSeconds(w.resets_at) };
+}
+
+// Dotaz na usage endpoint. cookieHeader je hotova hodnota hlavicky Cookie ("n=v" nebo
+// "n=v; n2=v2"), nikam se neloguje. Vraci { status, challenged } a k tomu bud data
+// (obsah pro usage-cache.json) a rawKeys (klice odpovedi), nebo body / error.
 function fetchUsage(cookieHeader, org) {
-  const url = `https://claude.ai/api/organizations/${org}/usage`;
-  // Obranne: v hlavicce Cookie smi byt tisknutelne ASCII vcetne mezer a strednika.
-  const safeCookie = String(cookieHeader).replace(/[^\x20-\x7e]/g, '');
   return new Promise((resolve) => {
-    const req = https.request(url, {
-      method: 'GET',
+    const failed = (e) => resolve({ status: 0, error: e.message });
+    const req = https.get(`https://claude.ai/api/organizations/${org}/usage`, {
       headers: {
-        Cookie: safeCookie,
+        Cookie: String(cookieHeader).replace(/[^\x20-\x7e]/g, ''),   // obranne: jen tisknutelne ASCII
         Accept: 'application/json',
         Referer: 'https://claude.ai/',
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) claude-usage-tray',
@@ -227,36 +207,30 @@ function fetchUsage(cookieHeader, org) {
       timeout: 15000,
     }, (res) => {
       let body = '';
+      res.on('error', failed);   // spojeni spadlo uprostred odpovedi
       res.setEncoding('utf8');   // vicebajtovy znak rozdeleny mezi bloky se nerozbije
       res.on('data', (c) => (body += c));
       res.on('end', () => {
         // Cloudflare "challenge" = claude.ai docasne blokuje automaticke dotazy
         // (typicky pri caste obnove); cookie je pritom v poradku.
-        const challenged = res.headers['cf-mitigated'] === 'challenge';
-        if (res.statusCode !== 200) return resolve({ status: res.statusCode, body, challenged });
+        const r = { status: res.statusCode, challenged: res.headers['cf-mitigated'] === 'challenge' };
+        if (r.status !== 200) return resolve({ ...r, body });
         try {
           const j = JSON.parse(body);
-          const out = { updated_at: Math.floor(Date.now() / 1000) };
-          if (j.five_hour && j.five_hour.utilization != null) {
-            out.five_hour = { used_percentage: j.five_hour.utilization, resets_at: toUnixSeconds(j.five_hour.resets_at) };
-          }
-          if (j.seven_day && j.seven_day.utilization != null) {
-            out.seven_day = { used_percentage: j.seven_day.utilization, resets_at: toUnixSeconds(j.seven_day.resets_at) };
-          }
-          resolve({ status: 200, data: out, rawKeys: Object.keys(j) });
+          const data = { updated_at: Math.floor(Date.now() / 1000), five_hour: toLimit(j.five_hour), seven_day: toLimit(j.seven_day) };
+          resolve({ ...r, data, rawKeys: Object.keys(j) });
         } catch (e) {
-          resolve({ status: 200, parseError: e.message });
+          resolve({ ...r, error: e.message });
         }
       });
     });
-    req.on('error', (e) => resolve({ status: 0, error: e.message }));
-    req.on('timeout', () => { req.destroy(); resolve({ status: 0, error: 'timeout' }); });
-    req.end();
+    req.on('error', failed);
+    req.on('timeout', () => req.destroy(new Error('timeout')));
   });
 }
 
 module.exports = {
-  readCookieFromDb, readAllCookies, credWrite, credRead, fetchUsage,
+  readCookieFromDb, readAllCookies, credWrite, fetchUsage,
   findOrg, findOrgs, readSavedOrg, saveOrg, UUID_RE,
   resolveDataDir, decryptCookieValue,
   CACHE: path.join(__dirname, 'usage-cache.json'),

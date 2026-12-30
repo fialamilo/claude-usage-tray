@@ -10,13 +10,11 @@ $CredTarget = 'claude-usage-tray/claude.ai-cookie'
 $StatusLineMarker = 'usage-statusline-cache.json'
 
 function Find-Node {
-    $cands = @()
-    if ($env:NVM_SYMLINK) { $cands += Join-Path $env:NVM_SYMLINK 'node.exe' }
-    $cands += Join-Path $env:SystemDrive 'nvm4w\nodejs\node.exe'
-    foreach ($c in $cands) { if (Test-Path -LiteralPath $c) { return $c } }
-    $cmd = Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cmd) { return $cmd.Source }
-    return $null
+    return @(
+        if ($env:NVM_SYMLINK) { "$env:NVM_SYMLINK\node.exe" }
+        "$env:SystemDrive\nvm4w\nodejs\node.exe"
+        Get-Command node.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }
+    ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 }
 
 # Složky účtů: hlavní ~/.claude, další ~/.claude<něco>, kde už Claude Code běžel, a

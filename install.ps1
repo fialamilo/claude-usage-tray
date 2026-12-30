@@ -39,12 +39,13 @@ $node = Find-Node
 if (-not $node) { throw 'Node.js nenalezen. Nainstaluj ho z https://nodejs.org (verze 22 nebo novější) a spusť instalaci znovu.' }
 $nodeVersion = (& $node --version).TrimStart('v')
 
-$desktop = @(
-    Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Claude-Data\claude_*\config.json') -ErrorAction SilentlyContinue
-    Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Packages\Claude_*\LocalCache\Roaming\Claude\config.json') -ErrorAction SilentlyContinue
-    Get-ChildItem -Path (Join-Path $env:APPDATA 'Claude\config.json') -ErrorAction SilentlyContinue
+# Desktopová aplikace Claude (umístění dat podle její verze, viz claudeDataDirs v usage-lib.js).
+$desktop = Get-ChildItem -ErrorAction SilentlyContinue -Path @(
+    "$env:LOCALAPPDATA\Claude-Data\claude_*\config.json"
+    "$env:LOCALAPPDATA\Packages\Claude_*\LocalCache\Roaming\Claude\config.json"
+    "$env:APPDATA\Claude\config.json"
 )
-$withCookie = -not $CliOnly -and $desktop.Count -gt 0
+$withCookie = -not $CliOnly -and $desktop
 
 # --- soubory ---
 

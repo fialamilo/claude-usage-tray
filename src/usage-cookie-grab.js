@@ -42,7 +42,8 @@ function lastActiveOrg() {
 
   // Nejdriv zkusime samotny sessionKey (minimum tajemstvi). Kdyz endpoint
   // nepusti, jako pojistku posleme cely balik cookies (jsme uz u zavrene app).
-  let header = lib.COOKIE_NAME + '=' + cookie;
+  const sessionOnly = lib.COOKIE_NAME + '=' + cookie;
+  let header = sessionOnly;
   let org, r;
   for (org of candidates) {
     r = await lib.fetchUsage(header, org);
@@ -66,19 +67,21 @@ function lastActiveOrg() {
     fail('CHYBA: endpoint vratil HTTP ' + r.status + (r.error ? ' (' + r.error + ')' : ''),
       ...(r.body ? ['telo: ' + String(r.body).slice(0, 200).replace(/\s+/g, ' ')] : []), NOT_SAVED);
   }
-  if (!r.data || (r.data.five_hour == null && r.data.seven_day == null)) {
-    console.error('CHYBA: endpoint odpovedel 200, ale bez ocekavanych poli. Klice:', r.rawKeys);
-    process.exit(1);
+  const limits = [['5h   ', r.data?.five_hour], ['tyden', r.data?.seven_day]].filter(([, w]) => w);
+  if (!limits.length) {
+    fail('CHYBA: endpoint odpovedel 200, ale bez ocekavanych poli. ' +
+      (r.error || 'Klice: ' + r.rawKeys.join(', ')), NOT_SAVED);
   }
 
   lib.credWrite(header);
   lib.saveOrg(org);   // poller se pak pta teto (overene) organizace
   console.log('ulozeno do Credential Manageru pod "' + lib.CRED_TARGET + '" (' +
-    (header === lib.COOKIE_NAME + '=' + cookie ? 'jen sessionKey' : 'cely balik cookies') + ')');
+    (header === sessionOnly ? 'jen sessionKey' : 'cely balik cookies') + ')');
   console.log('organizace ulozena do usage-org.json');
   console.log('overeni endpointu: HTTP 200');
-  const f = r.data.five_hour, s = r.data.seven_day;
-  if (f) console.log('  5h    = ' + f.used_percentage + ' %' + (f.resets_at ? ' (reset ' + new Date(f.resets_at * 1000).toLocaleString('cs-CZ') + ')' : ''));
-  if (s) console.log('  tyden = ' + s.used_percentage + ' %' + (s.resets_at ? ' (reset ' + new Date(s.resets_at * 1000).toLocaleString('cs-CZ') + ')' : ''));
-  console.log('\nHotovo. Muzes aplikaci zase spustit; poller uz bude cist z Credential Manageru.');
+  for (const [label, w] of limits) {
+    const reset = w.resets_at ? ' (reset ' + new Date(w.resets_at * 1000).toLocaleString('cs-CZ') + ')' : '';
+    console.log('  ' + label + ' = ' + w.used_percentage + ' %' + reset);
+  }
+  console.log('\nHotovo. Muzes aplikaci zase spustit; ikona uz si cookie bere z Credential Manageru.');
 })();
