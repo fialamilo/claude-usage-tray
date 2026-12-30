@@ -1,15 +1,15 @@
 'use strict';
 // Jednorazovy dotaz na usage endpoint. Vysledek zapise do usage-cache.json (cte ho
-// tray) a stav dotazu do usage-cookie-status.json. Spousti ho tray pri najeti mysi
-// na ikonu, pri hoveru periodicky a zalozne kazdych 15 min; ulozenou cookie mu
-// posle na standardni vstup. Cookie se nikdy nevypisuje.
+// tray) a stav dotazu do usage-cookie-status.json. Spousti ho tray po svem startu, pri
+// najeti mysi na ikonu, pri hoveru periodicky a zalozne kazdych 15 min; ulozenou cookie
+// mu posle na standardni vstup. Cookie se nikdy nevypisuje.
 //
 // Stav je { ok: true } nebo { ok: false, reason }:
 //   no-org     chybi data desktopove aplikace
 //   no-cookie  cookie neni ulozena
 //   auth       cookie vyprsela
 //   blocked    claude.ai docasne blokuje dotazy (Cloudflare challenge; cookie je v poradku)
-//   http       jina chyba site nebo endpointu
+//   http       jina chyba site nebo endpointu (status 0 = zadna odpoved)
 //   write      cache nejde zapsat
 const fs = require('fs');
 const lib = require('./usage-lib');

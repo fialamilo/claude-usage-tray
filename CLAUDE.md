@@ -47,7 +47,8 @@ Další účty mají jen statusline. Skončené období (`Over`) se ukáže jako
 barvy ikony ani šířky sloupce se nepočítá.
 
 Obnova: najetí myší spustí poller a okno se ukáže až po něm; pak každých
-`hoverRefreshSec`, dokud je okno vidět; záložně každých `backgroundRefreshSec`.
+`hoverRefreshSec`, dokud je okno vidět. Sama od sebe po startu a pak každých
+`backgroundRefreshSec`; bez připojení (`status: 0`) každou minutu.
 Cookie polleru pošle tray na stdin (`Native.SendCookie`) a rouru vždy hned zavře.
 Refresh končí doběhnutím procesu polleru, žádný umělý timeout; proto musí mít časový
 limit všechno, na co poller čeká (síť).

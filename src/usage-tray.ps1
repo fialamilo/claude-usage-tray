@@ -13,8 +13,8 @@
 # vzor usage-tray.config.example.json). Do kódu nic specifického pro PC nepatří.
 #
 # Obnova: při každém novém najetí myší na ikonu (okno se ukáže až s čerstvými
-# daty), pak každých HoverRefreshSec, dokud je okno vidět, a záložně každých
-# FallbackSec. Během načítání se na ikoně točí spinner (po dobu běhu polleru).
+# daty), pak každých HoverRefreshSec, dokud je okno vidět; sama po startu a pak
+# každých FallbackSec. Během načítání se na ikoně točí spinner (po dobu běhu polleru).
 # Když claude.ai dotazy blokuje (Cloudflare), API se BlockPauseSec neptáme.
 #
 # Tooltip je VLASTNÍ kreslené okno (ne systémový NotifyIcon.Text): monospace font
@@ -153,6 +153,7 @@ function Get-ConfigSec {
 $script:FallbackSec = Get-ConfigSec 'backgroundRefreshSec' 900 60   # záložní refresh (15 min), když se nehoveruje
 $script:StaleAfter = [Math]::Max(900, $script:FallbackSec)          # s; starší data = neaktuální (šedá ikona)
 $script:HoverRefreshSec = Get-ConfigSec 'hoverRefreshSec' 10 5      # dokud visíš nad ikonou, obnova každých N s (od najetí)
+$script:RetrySec = 60           # bez připojení k síti to místo FallbackSec zkoušíme takhle často
 $script:BlockPauseSec = 900     # po blokaci od claude.ai (Cloudflare) se tak dlouho neptáme API
 
 # Skripty a jejich data leží vedle sebe (po instalaci ~/.claude, při vývoji src/);
@@ -664,6 +665,9 @@ function Start-Refresh {
 function Complete-Refresh {
     $script:Spin.Stop()
     if ($script:PollProc) { $script:PollProc.Dispose(); $script:PollProc = $null }
+    # Status 0 = žádná odpověď: po přihlášení nebo probuzení počítače síť chvíli není.
+    $offline = (Get-Field (Read-Json $script:StatusPath) 'status') -eq 0
+    $script:FallbackTimer.Interval = 1000 * $(if ($offline) { $script:RetrySec } else { $script:FallbackSec })
     Update-Tray
     if (-not $script:ShowAfterRefresh) { return }
     $script:ShowAfterRefresh = $false
@@ -771,4 +775,5 @@ $script:Notify.Add_MouseMove({ Handle-Hover })
 Update-Tray
 $script:Notify.Visible = $true
 $script:FallbackTimer.Start()
+Start-Refresh   # data z minula můžou být stará, ať ikona nezůstane do najetí šedá
 [Application]::Run()

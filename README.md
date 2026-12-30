@@ -94,7 +94,9 @@ Týden: 83 % do čt 12:31
   **dojde ještě před vynulováním**, a kdy přibližně,
 - **dokud myší visíš nad ikonou**, hodnoty se samy obnovují **každých 10 s**; po
   odjetí okno zmizí a při dalším najetí se data načtou znovu,
-- i když na ikonu nenajíždíš, obnoví se data **každých 15 minut**.
+- i když na ikonu nenajíždíš, data se načtou **hned po jejím spuštění** (tedy i po
+  přihlášení do Windows) a pak **každých 15 minut**. Když zrovna není připojení
+  k internetu, zkouší to ikona znovu každou minutu.
 
 Pod hodnotami se může objevit poznámka:
 
