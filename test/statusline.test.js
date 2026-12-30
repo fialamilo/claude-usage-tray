@@ -25,6 +25,13 @@ test('vypise ucet, kontext a limity a ulozi je pro tray', (t) => {
   assert.equal(cache.seven_day.used_percentage, 61);
 });
 
+test('za modelem ukaze usili, a kdyz ho model nema, vynecha ho', (t) => {
+  const h = makeHome(t); copyTool(h);
+  const model = { display_name: 'Opus' };
+  assert.equal(render(h, { model, effort: { level: 'xhigh' } }), 'Opus / xhigh │ claude');
+  assert.equal(render(h, { model }), 'Opus │ claude');
+});
+
 test('dalsi ucet zapisuje do sve slozky a bere jmeno ze sveho profilu', (t) => {
   const h = makeHome(t); copyTool(h);
   const acc = h.p('.claude1');

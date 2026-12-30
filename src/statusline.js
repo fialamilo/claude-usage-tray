@@ -18,7 +18,7 @@ const C = {
   dim: '\x1b[2m',
   gray: '\x1b[38;5;245m',
   white: '\x1b[38;5;255m',  // popisky ctx / 5 h: / Tyden: (jako v okne tray ikony)
-  muted: '\x1b[38;5;248m',  // casy resetu: svetle seda (dim byl v terminalu skoro necitelny)
+  muted: '\x1b[38;5;248m',  // casy resetu a usili: svetle seda (dim byl v terminalu skoro necitelny)
   blue: '\x1b[38;5;110m',
   green: '\x1b[38;5;114m',
   amber: '\x1b[38;5;179m',
@@ -59,7 +59,11 @@ function render(data) {
   const dir = data.workspace?.current_dir || data.cwd;
 
   const head = [];
-  if (data.model?.display_name) head.push(C.blue + data.model.display_name + C.reset);
+  if (data.model?.display_name) {
+    // Za lomitkem usili (low, medium, high...); u modelu, ktere ho nepodporuji, pole chybi.
+    const effort = data.effort?.level ? muted(' / ' + data.effort.level) : '';
+    head.push(C.blue + data.model.display_name + C.reset + effort);
+  }
   if (dir) head.push(C.gray + path.basename(dir) + C.reset);
   const branch = gitBranch(dir);
   if (branch) head.push(C.dim + branch + C.reset);
@@ -97,7 +101,7 @@ function paint(pct, text) {
   return color + text + C.reset;
 }
 
-// Svetle seda pro casy resetu (stejna jako v okne tray ikony).
+// Svetle seda pro casy resetu a usili (stejna jako v okne tray ikony).
 function muted(text) {
   return C.muted + text + C.reset;
 }

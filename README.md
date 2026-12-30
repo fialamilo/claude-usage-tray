@@ -121,12 +121,15 @@ Pod hodnotami se může objevit poznámka:
   přes `Win+R` → `shell:startup` → dvojklik na **Claude usage**.
 
 ### Řádek stavu v Claude Code
-Dole v CLI `claude` přibude řádek s modelem, složkou, git větví, jménem účtu,
-zaplněním kontextu a oběma limity, například:
+Dole v CLI `claude` přibude řádek s modelem a za lomítkem jeho úsilím (effort), složkou,
+git větví, jménem účtu, zaplněním kontextu a oběma limity, například:
 
 ```
-Opus · muj-projekt · main │ Jana Nováková · Ctx: 14 % · 5 h: 9 % do 17:40 · Týden: 1 % do čt 12:00
+Opus / xhigh · muj-projekt · main │ Jana Nováková · Ctx: 14 % · 5 h: 9 % do 17:40 · Týden: 1 % do čt 12:00
 ```
+
+Úsilí je to, které máš v sezení nastavené: `low`, `medium`, `high`, `xhigh` nebo
+`max`. U modelu, který ho nepodporuje, se ukáže jen název modelu.
 
 Limity v něm poskytují novější verze Claude Code s předplatným Pro/Max/Team.
 
@@ -188,6 +191,7 @@ Claude → **Znovu načíst cookie…** → spustit Claude.
 
 | projev | co udělat |
 |---|---|
+| instalátor hlásí `Node.js nenalezen`, i když ho máš přes nvm-windows | verze je jen stažená, ne zapnutá: `nvm list` ukáže nainstalované, `nvm use <verze>` ji zapne; pak spusť `install.cmd` znovu |
 | načítání cookie hlásí `nepodarilo se zjistit org UUID` | ověř, že je aplikace Claude nainstalovaná a že ses v ní aspoň jednou přihlásil; po velké aktualizaci mohla data přesunout jinam a je potřeba novější verze nástroje |
 | načítání cookie hlásí, že je databáze zamčená | aplikace Claude pořád běží, úplně ji zavři (i z tray) a zkus znovu |
 | načítání cookie hlásí, že Node neumí `node:sqlite` | máš starý Node, přepni na 22+ (např. `nvm use 24`) |
