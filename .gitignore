@@ -10,3 +10,6 @@ usage-tray.config.json
 
 snapshot.png
 node_modules/
+
+# Nastavení vývojového prostředí
+.openidea/
